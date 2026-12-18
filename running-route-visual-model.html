@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Running Route Visual Model</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Titillium+Web:wght@400;600;700;900&display=swap">
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<style>
+/* Run circuit, real-map edition.
+   Map: MapLibre GL JS + OpenFreeMap vector tiles (OpenStreetMap data, real 3D building heights).
+   Open this file in Chrome with an internet connection. */
+:root{color-scheme:dark;--bg:#0b0d12;--panel:#141821;--line:#262c38;--ink:#f3f5f8;--mute:#9aa3b2;--red:#e10600;--drs:#2bd96b;--trap:#c04dff}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Titillium Web",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(20px,4vw,48px) max(5vw,16px);max-width:1240px;margin:0 auto}
+header.band{padding-bottom:12px}
+.round{color:var(--mute);font-weight:600;font-size:14px}
+h1{font-size:clamp(32px,5vw,52px);line-height:1.05;margin:8px 0 6px;font-weight:900;text-wrap:balance}
+.sub{color:var(--mute);margin:0;max-width:66ch}
+.stats{display:flex;flex-wrap:wrap;gap:6px 28px;margin-top:14px}
+.stats div{font-size:13px;color:var(--mute)}.stats strong{display:block;font-size:26px;color:var(--ink);font-weight:700;line-height:1.1}
+.stage{position:relative;height:clamp(460px,74vh,860px);border-top:1px solid var(--line);border-bottom:1px solid var(--line);background:#10141b}
+#map{position:absolute;inset:0}
+.hud{position:absolute;left:16px;top:14px;z-index:2;background:rgba(11,13,18,.86);border-left:4px solid var(--red);padding:8px 14px;border-radius:0 6px 6px 0;pointer-events:none}
+.hud .k{font-size:13px;color:var(--mute)}.hud .v{font-size:26px;font-weight:700;line-height:1.1;font-variant-numeric:tabular-nums}
+.hud .sec{font-size:14px;font-weight:600}
+.err{position:absolute;inset:0;display:none;place-items:center;text-align:center;padding:24px;color:var(--mute);z-index:3}
+.ov{position:absolute;left:16px;right:70px;bottom:22px;z-index:2;display:flex;flex-direction:column;gap:8px;pointer-events:none}
+.ov>*{pointer-events:auto}
+.tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.chips{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none}
+.ov button{box-shadow:0 2px 10px rgba(0,0,0,.45)}
+.ov button:not([aria-pressed=true]):not(.go){background:rgba(27,33,44,.92)}
+.chips button{flex:none;border-radius:22px}
+button{font:600 15px "Titillium Web",sans-serif;min-height:44px;padding:0 16px;border-radius:6px;border:1px solid var(--line);background:#1b212c;color:var(--ink);cursor:pointer}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+button.go{background:var(--red);border-color:var(--red);color:#fff}
+button:focus-visible{outline:3px solid #22b8ff;outline-offset:2px}
+.sectors{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.sc{background:var(--panel);border-radius:8px;padding:12px 14px;border-top:4px solid}
+.sc h3{margin:0;font-size:17px}.sc p{margin:2px 0 0;color:var(--mute);font-size:14px}
+.sc .d{font-size:24px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+.bar{display:flex;height:10px;border-radius:5px;overflow:hidden;margin:14px 0 4px}.bar span{display:block}
+h2{font-size:24px;margin:0 0 10px;font-weight:700}
+.legend{display:flex;flex-wrap:wrap;gap:8px 22px;font-size:14px;color:var(--mute);margin:0 0 18px}
+.legend i{display:inline-block;width:22px;height:4px;vertical-align:middle;margin-right:6px;border-radius:2px}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th{text-align:left;color:var(--mute);font-weight:600;font-size:13px;border-bottom:1px solid var(--line);padding:6px 8px}
+td{padding:9px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+td.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.tn{display:inline-grid;place-items:center;width:30px;height:24px;border-radius:4px;font-weight:700;font-size:13px;color:#0b0d12}
+.note{font-size:13px;color:var(--mute);margin-top:14px}
+/* map markers */
+.mk{font:600 12px "Titillium Web",sans-serif;color:#f3f5f8;background:rgba(11,13,18,.9);border-left:3px solid;padding:1px 7px;white-space:nowrap;border-radius:0 3px 3px 0;pointer-events:none}
+.far .mk .nm{display:none}
+.mile{width:22px;height:22px;border-radius:50%;background:#fff;color:#0b0d12;font:700 12px "Titillium Web",sans-serif;display:grid;place-items:center;box-shadow:0 0 0 2px rgba(0,0,0,.5);pointer-events:none}
+.flag{width:16px;height:10px;background:conic-gradient(#000 25%,#fff 0 50%,#000 0 75%,#fff 0) 0 0/8px 5px;outline:2px solid #fff;pointer-events:none}
+.maplibregl-ctrl-attrib{font-size:11px}
+.hud .clk{font-size:14px;font-weight:600;font-variant-numeric:tabular-nums;color:#dfe4ec}
+.pin{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end}
+.pin label{display:flex;flex-direction:column;font-size:13px;color:var(--mute);gap:4px}
+.pin input{font:700 22px "Titillium Web",sans-serif;width:110px;min-height:48px;padding:4px 12px;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:6px;font-variant-numeric:tabular-nums}
+.pin input:focus-visible{outline:3px solid #22b8ff;outline-offset:1px}
+.pin input[aria-invalid=true]{border-color:#ff3b47}
+.unit{font-size:13px;color:var(--mute);padding-bottom:12px}
+.pmsg{min-height:1.2em;margin:6px 0;color:#ff6b74;font-size:14px}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.kpis div{background:var(--panel);border-radius:8px;padding:12px 14px}
+.kpis span{display:block;font-size:13px;color:var(--mute)}.kpis strong{font-size:22px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.sc .sp{color:var(--ink);font-weight:600;margin:0}
+.fast{font-size:12px;background:#a855f7;color:#fff;border-radius:3px;padding:1px 6px;vertical-align:middle;margin-left:6px}
+tr.pb td:first-child{border-left:4px solid #a855f7}tr.pb td{color:#d9b8ff}
+tr.slow td:first-child{border-left:4px solid #ff3b47}
+.slegend{position:absolute;right:70px;top:14px;z-index:2;display:flex;align-items:center;gap:8px;background:rgba(11,13,18,.86);padding:6px 12px;border-radius:6px;font-size:13px;color:var(--mute)}
+.slegend i{display:block;width:120px;height:8px;border-radius:4px;background:linear-gradient(90deg,#a855f7,#2bd96b,#ffd400,#ff3b47)}
+@media(max-width:700px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.vh{width:14px;height:14px;border-radius:50%;background:#fff;border:2px solid #0b0d12;box-shadow:0 0 0 2px rgba(255,255,255,.35);cursor:grab}
+.vh.anchor{width:18px;height:18px;background:#ffd400}
+.vh:hover{transform:scale(1.3)}
+.editing .mk,.editing .mile{opacity:.35}
+.ebar{position:absolute;top:14px;left:50%;transform:translateX(-50%);z-index:3;width:min(560px,calc(100% - 32px));background:rgba(11,13,18,.94);border:1px solid var(--line);border-radius:8px;padding:12px 14px}
+.ebar p{margin:0 0 10px;font-size:14px;color:#dfe4ec}
+.erow{display:flex;gap:8px;flex-wrap:wrap}
+.ebar textarea{width:100%;height:80px;margin-top:10px;background:#0b0d12;color:#9aa3b2;border:1px solid var(--line);border-radius:6px;font:12px/1.4 ui-monospace,monospace}
+@media(max-width:600px){.sectors{grid-template-columns:1fr}.ov{right:16px}table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:6.5em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:6em;margin-inline-start:-6.5em;color:var(--mute)}}
+</style></head><body>
+<header class="band">
+  <div class="round">Running Route Visual Model · Somerville · Cambridge · Allston</div>
+  <h1>Davis Square to Boston Landing: an 8.5-mile street circuit</h1>
+  <p class="sub">Point-to-point course from Davis Square to New Balance HQ, run along the Community Path, through Kendall Square and up the Charles. Three sectors, eight turns, two push zones and a speed trap.</p>
+  <div class="stats"><div><strong id="stTot">8.5 mi</strong>Distance</div><div><strong id="stKm">13.7 km</strong>Metric</div><div><strong id="stTime">1:04:13</strong>Projected time</div><div><strong>8</strong>Turns</div><div><strong>3</strong>Sectors</div></div>
+</header>
+<section class="stage" aria-label="3D circuit map">
+  <div id="map"></div>
+  <div class="hud"><div class="k">Lap distance</div><div class="v" id="hudD">0.00 mi</div><div class="clk"><span id="hudT">0:00</span> <span id="hudP"></span></div><div class="sec" id="hudS">Lights out · Davis Square</div></div>
+  <div class="ov"><div class="tools">
+  <button class="go" id="play">Run the lap</button>
+  <button id="bld" aria-pressed="true">3D buildings</button>
+  <button id="colr" aria-pressed="false">Color: sectors</button>
+  <button id="theme" aria-pressed="true">Dark map</button>
+  <button id="edit" aria-pressed="false">Edit route</button>
+</div>
+<div class="chips" role="group" aria-label="Camera views"><button data-v="course" aria-pressed="true">Full course</button><button data-v="path" aria-pressed="false">Community Path</button><button data-v="kendall" aria-pressed="false">Kendall Square</button><button data-v="river" aria-pressed="false">Charles River</button><button data-v="allston" aria-pressed="false">Allston finish</button></div></div>
+  <div class="slegend" id="slegend" hidden><span>Faster</span><i></i><span>Slower</span></div>
+  <div class="ebar" id="ebar" hidden><p id="emsg"></p><div class="erow"><button class="go" id="ecopy">Copy route</button><button id="ereset">Reset</button><button id="edone">Done</button></div><textarea id="eout" hidden readonly aria-label="Route data"></textarea></div>
+  <div class="err" id="err">The map needs an internet connection to load. Connect, then refresh this page.</div>
+</section>
+<section class="band">
+  <h2>Race pace</h2>
+  <div class="pin"><label>Start pace<input id="pS" inputmode="numeric" autocomplete="off" value="7:18"></label><label>Average pace<input id="pA" inputmode="numeric" autocomplete="off" value="7:33"></label><label>Finish pace<input id="pE" inputmode="numeric" autocomplete="off" value="7:43"></label><span class="unit">min:sec per mile</span></div>
+  <p class="pmsg" id="pmsg" role="status"></p>
+  <div class="kpis"><div><span>Average pace</span><strong id="kAvg">–</strong></div><div><span>Average speed</span><strong id="kSpd">–</strong></div><div><span>Speed trap (mile 5.4)</span><strong id="kTrap">–</strong></div><div><span>Fastest mile</span><strong id="kFast">–</strong></div></div>
+  <p class="note">Modeled from your numbers: pace fades evenly from start to finish, push zones run about 4 s/mi quicker, and a gentle mid-race slowdown (street crossings through Kendall) makes the average land exactly on your average. GPS splits from a real run will replace this.</p>
+</section>
+<section class="band" style="padding-top:0">
+  <h2>Sectors</h2>
+  <div class="sectors" id="secs"></div>
+  <div class="bar" id="bar"></div>
+</section>
+<section class="band" style="padding-top:0">
+  <h2>Turn guide</h2>
+  <div class="legend"><span><i style="background:var(--drs)"></i>Push zone</span><span><i style="background:var(--trap)"></i>Speed trap</span><span><i style="background:#fff"></i>Mile marker</span><span><i style="background:#ff8a3d"></i>On-route landmark</span></div>
+  <table class="stack"><thead><tr><th>Turn</th><th>Where</th><th>Move</th><th style="text-align:right">Mile</th><th style="text-align:right">Clock</th></tr></thead><tbody id="turns"></tbody></table>
+  <h2 style="margin-top:32px">Mile splits</h2>
+  <table class="stack"><thead><tr><th>Mile</th><th style="text-align:right">Split</th><th style="text-align:right">Pace</th><th style="text-align:right">Speed</th><th style="text-align:right">Elapsed</th></tr></thead><tbody id="splits"></tbody></table>
+  <p class="note">Map data © OpenStreetMap contributors, tiles by OpenFreeMap / OpenMapTiles. The course line was hand-placed point by point on the sidewalks and paths actually run.</p>
+</section>
+<script>
+{
+const $=id=>document.getElementById(id);
+/* ---------- course data ([lat, lon]) ---------- */
+const DEFAULT={route:[[42.39672,-71.12232],[42.396691,-71.122167],[42.396697,-71.122059],[42.396697,-71.122036],[42.396693,-71.122016],[42.396684,-71.121883],[42.396621,-71.121623],[42.396565,-71.121394],[42.396555,-71.121348],[42.396552,-71.121319],[42.396549,-71.121283],[42.396538,-71.121185],[42.39653,-71.121097],[42.396521,-71.12101],[42.396517,-71.120989],[42.396512,-71.120965],[42.396425,-71.120593],[42.396402,-71.120495],[42.396367,-71.120341],[42.396343,-71.12024],[42.396341,-71.12023],[42.396342,-71.120218],[42.396345,-71.120177],[42.396292,-71.119984],[42.3962,-71.119623],[42.39617,-71.119509],[42.396128,-71.119346],[42.39611,-71.119273],[42.396101,-71.119246],[42.396077,-71.119224],[42.396021,-71.119231],[42.395911,-71.118835],[42.395905,-71.118811],[42.395899,-71.118783],[42.395889,-71.118737],[42.395881,-71.118697],[42.39587,-71.118644],[42.395858,-71.118589],[42.395852,-71.11856],[42.395849,-71.118543],[42.395838,-71.118498],[42.395817,-71.118415],[42.395786,-71.118293],[42.395734,-71.118088],[42.395657,-71.117765],[42.395602,-71.117536],[42.395591,-71.117492],[42.395582,-71.117456],[42.395555,-71.117342],[42.395538,-71.117271],[42.395524,-71.117213],[42.395515,-71.117183],[42.39551,-71.117166],[42.395463,-71.117006],[42.395413,-71.116838],[42.395368,-71.116683],[42.395326,-71.116539],[42.395307,-71.116476],[42.395298,-71.116417],[42.395289,-71.116354],[42.395286,-71.116324],[42.39528,-71.116268],[42.395272,-71.116181],[42.395273,-71.116159],[42.395274,-71.11614],[42.395276,-71.116118],[42.395275,-71.116109],[42.395238,-71.115988],[42.395216,-71.115917],[42.395193,-71.115861],[42.395168,-71.115798],[42.395164,-71.115784],[42.395152,-71.115737],[42.395142,-71.115664],[42.395128,-71.115561],[42.395101,-71.115395],[42.395021,-71.115115],[42.394912,-71.114669],[42.394684,-71.113727],[42.394319,-71.112224],[42.394244,-71.111914],[42.394214,-71.111791],[42.394198,-71.111723],[42.394191,-71.111695],[42.394186,-71.111677],[42.394185,-71.111665],[42.394183,-71.111638],[42.39418,-71.111611],[42.39417,-71.111502],[42.394161,-71.11146],[42.394145,-71.111385],[42.394135,-71.111339],[42.394129,-71.111318],[42.394113,-71.111269],[42.394093,-71.111207],[42.39407,-71.111134],[42.394045,-71.111057],[42.394031,-71.111012],[42.393993,-71.110893],[42.393924,-71.110677],[42.393919,-71.11066],[42.393916,-71.110644],[42.3939,-71.110572],[42.393821,-71.110208],[42.393749,-71.109871],[42.393689,-71.109636],[42.39359,-71.109222],[42.393547,-71.109029],[42.393514,-71.108885],[42.39336,-71.108256],[42.393299,-71.108017],[42.39325,-71.107816],[42.393148,-71.107452],[42.39311,-71.10731],[42.392965,-71.106792],[42.392888,-71.10653],[42.392838,-71.106361],[42.392801,-71.106237],[42.392783,-71.106174],[42.392763,-71.106125],[42.39268,-71.105948],[42.392639,-71.105858],[42.392569,-71.105707],[42.392524,-71.105649],[42.392491,-71.105605],[42.392441,-71.10554],[42.392406,-71.105486],[42.392337,-71.10538],[42.392279,-71.105291],[42.392203,-71.105174],[42.392143,-71.105097],[42.391924,-71.104822],[42.391778,-71.104637],[42.391558,-71.104358],[42.391548,-71.104344],[42.391427,-71.104211],[42.391262,-71.104103],[42.391216,-71.104024],[42.391084,-71.103796],[42.390947,-71.103623],[42.390904,-71.103567],[42.390856,-71.103505],[42.390828,-71.103469],[42.390816,-71.103451],[42.390782,-71.103395],[42.390752,-71.103343],[42.390729,-71.103299],[42.390603,-71.103057],[42.390551,-71.102957],[42.390521,-71.10288],[42.390458,-71.102723],[42.390403,-71.102587],[42.390377,-71.102522],[42.390371,-71.102504],[42.390367,-71.102485],[42.390312,-71.102258],[42.390306,-71.102245],[42.39025,-71.102078],[42.389924,-71.101322],[42.389648,-71.100753],[42.389592,-71.1006],[42.389521,-71.100413],[42.389431,-71.100178],[42.389284,-71.099848],[42.388972,-71.099199],[42.3888,-71.098847],[42.388633,-71.098512],[42.38859,-71.098413],[42.388544,-71.098306],[42.388479,-71.098163],[42.388311,-71.097807],[42.388264,-71.097834],[42.388232,-71.097716],[42.388223,-71.097695],[42.38806,-71.097307],[42.388042,-71.097267],[42.387885,-71.096924],[42.387748,-71.096631],[42.387705,-71.096535],[42.387668,-71.096457],[42.387639,-71.096403],[42.387632,-71.09639],[42.387617,-71.096367],[42.387543,-71.096254],[42.38754,-71.096244],[42.387487,-71.09605],[42.387436,-71.095917],[42.387382,-71.09578],[42.387327,-71.095637],[42.387284,-71.095554],[42.387262,-71.095515],[42.387249,-71.095493],[42.387225,-71.095455],[42.387129,-71.095301],[42.387121,-71.09526],[42.387092,-71.095159],[42.386912,-71.094769],[42.386702,-71.094367],[42.386535,-71.09405],[42.38644,-71.093912],[42.386305,-71.093748],[42.386235,-71.093662],[42.386234,-71.093642],[42.386174,-71.093509],[42.386141,-71.093465],[42.385711,-71.092896],[42.385609,-71.092777],[42.385226,-71.092358],[42.384629,-71.091789],[42.384346,-71.091528],[42.383969,-71.091179],[42.383471,-71.09072],[42.383043,-71.090324],[42.382739,-71.090048],[42.382541,-71.089869],[42.382389,-71.089724],[42.382049,-71.089399],[42.381841,-71.089217],[42.381439,-71.08882],[42.380807,-71.088171],[42.380312,-71.087686],[42.379495,-71.086804],[42.37926,-71.086674],[42.375892,-71.083462],[42.375621,-71.083207],[42.375548,-71.083137],[42.375381,-71.082984],[42.375249,-71.082866],[42.375223,-71.082838],[42.374872,-71.082467],[42.374792,-71.082364],[42.374739,-71.082264],[42.374666,-71.082129],[42.374248,-71.081467],[42.374112,-71.081258],[42.374039,-71.081136],[42.37398,-71.080976],[42.373939,-71.080733],[42.373745,-71.080373],[42.373677,-71.080099],[42.373478,-71.079408],[42.372951,-71.077666],[42.37203,-71.076084],[42.37155,-71.076523],[42.3706,-71.077028],[42.37012,-71.077129],[42.368174,-71.077582],[42.366132,-71.078096],[42.365339,-71.07827],[42.365277,-71.078301],[42.365891,-71.082984],[42.36629,-71.086141],[42.366542,-71.088009],[42.367078,-71.088995],[42.36612,-71.08925],[42.364932,-71.089577],[42.363691,-71.089893],[42.362835,-71.090116],[42.362399,-71.090425],[42.362099,-71.091011],[42.36161,-71.092063],[42.360738,-71.09391],[42.360271,-71.094771],[42.360159,-71.094985],[42.359589,-71.0943],[42.358948,-71.093693],[42.358006,-71.093184],[42.356985,-71.092639],[42.3565,-71.0943],[42.355811,-71.096219],[42.355251,-71.097884],[42.354974,-71.098988],[42.354745,-71.100222],[42.354464,-71.101114],[42.354091,-71.102231],[42.353688,-71.10346],[42.353486,-71.104539],[42.353405,-71.105561],[42.353376,-71.10674],[42.353371,-71.107363],[42.353422,-71.108596],[42.353573,-71.109566],[42.353675,-71.110196],[42.353644,-71.110307],[42.353685,-71.110569],[42.353641,-71.110672],[42.353891,-71.111056],[42.354881,-71.112313],[42.355289,-71.113036],[42.355856,-71.113754],[42.356055,-71.114067],[42.356219,-71.114282],[42.356445,-71.114556],[42.356742,-71.114843],[42.35708,-71.115102],[42.357719,-71.115437],[42.358688,-71.115682],[42.360054,-71.115886],[42.360854,-71.115997],[42.361262,-71.116059],[42.361329,-71.116097],[42.361345,-71.116083],[42.361516,-71.116142],[42.361541,-71.116127],[42.362313,-71.1162],[42.363473,-71.116225],[42.364241,-71.116232],[42.364074,-71.118334],[42.363187,-71.129749],[42.36319,-71.129728],[42.363056,-71.131143],[42.363369,-71.133086],[42.363127,-71.135268],[42.359577,-71.136806],[42.358915,-71.137232],[42.357134,-71.138211],[42.355736,-71.138555],[42.356314,-71.141098],[42.35714,-71.14283]],sect:[[0, 242], [242, 281], [281, 318]],turns:[242, 249, 253, 262, 267, 306, 312, 316]};
+const SECT=[{n:'Sector 1',c:'#ff3b47',t:'Somerville Community Path',d:'Davis Sq → Lechmere'},{n:'Sector 2',c:'#22b8ff',t:'Kendall, MIT & the lower Charles',d:'Lechmere → BU Bridge'},{n:'Sector 3',c:'#ffd400',t:'Upper Charles & Allston',d:'BU Bridge → New Balance'}];
+const TURNS=[['Lechmere','Right at the stop sign by Lexington, onto First St past Blaze, Amba and CambridgeSide'],['Binney St','Right just after Toscanini\'s'],['Moderna','Left onto the path beside the train tracks'],['MIT Building 35','Left onto Mass Ave toward the river'],['Harvard Bridge','Right before the bridge onto the Memorial Drive sidewalk'],['Western Ave Bridge','Left over the bridge into Allston on the Western Ave sidewalk, past Phin and Harvard SEAS'],['Everett St','Left past Star Market to the bridge'],['Guest St','Right to the finish at New Balance']];
+const POIS=[[42.3706,-71.0778,'Lexington'],[42.3692,-71.0776,'Blaze Pizza'],[42.3686,-71.0778,'Amba'],[42.3680,-71.0762,'CambridgeSide'],[42.36601,-71.07822,'Toscanini\'s'],[42.3674,-71.0893,'Moderna'],[42.3662,-71.0835,'Biogen'],[42.3630,-71.0880,'Broad Institute'],[42.3596,-71.0921,'MIT Great Dome'],[42.3602,-71.0944,'MIT Building 35'],[42.3564,-71.1140,'Magazine Beach'],[42.3636,-71.1206,'Phin Coffee House'],[42.3638,-71.1245,'Harvard SEAS'],[42.36351,-71.12984,'Trader Joe\'s'],[42.3612,-71.1375,'Star Market'],[42.3570,-71.1433,'New Balance']];
+const PUSH=[[0.9,2.8],[5.0,6.7]],TRAP=5.4,MI=1609.34,LAPMS=75000,KEY='run-circuit-route-v3';
+let ROUTE,SI,TI;
+function loadRoute(d){ROUTE=d.route.map(p=>p.slice());SI=d.sect.map(p=>p.slice());TI=d.turns.slice();}
+try{const saved=JSON.parse(localStorage.getItem(KEY)||'null');loadRoute(saved&&saved.route?saved:DEFAULT);}catch(e){loadRoute(DEFAULT);}
+/* ---------- geometry ---------- */
+const hav=(a,b)=>{const r=Math.PI/180,dl=(b[0]-a[0])*r,dn=(b[1]-a[1])*r,h=Math.sin(dl/2)**2+Math.cos(a[0]*r)*Math.cos(b[0]*r)*Math.sin(dn/2)**2;return 2*6371008*Math.asin(Math.sqrt(h));};
+let cum=[0],TOTM=0;
+function measure(){cum=[0];for(let i=1;i<ROUTE.length;i++)cum.push(cum[i-1]+hav(ROUTE[i-1],ROUTE[i]));TOTM=cum[cum.length-1];SI[2][1]=ROUTE.length-1;}
+const at=m=>{m=Math.max(0,Math.min(TOTM,m));let i=1;while(i<cum.length-1&&cum[i]<m)i++;const f=(m-cum[i-1])/((cum[i]-cum[i-1])||1),a=ROUTE[i-1],b=ROUTE[i];return [a[1]+(b[1]-a[1])*f,a[0]+(b[0]-a[0])*f];};// [lon,lat]
+const slice=(m0,m1)=>{const out=[at(m0)];for(let i=0;i<cum.length;i++)if(cum[i]>m0&&cum[i]<m1)out.push([ROUTE[i][1],ROUTE[i][0]]);out.push(at(m1));return out;};
+const secOf=m=>{for(let i=0;i<3;i++)if(m<=cum[SI[i][1]]+0.01)return i;return 2;};
+const brg=(a,b)=>{const r=Math.PI/180,y=Math.sin((b[0]-a[0])*r)*Math.cos(b[1]*r),x=Math.cos(a[1]*r)*Math.sin(b[1]*r)-Math.sin(a[1]*r)*Math.cos(b[1]*r)*Math.cos((b[0]-a[0])*r);return Math.atan2(y,x)/r;};
+const angLerp=(a,b,t)=>{const d=((b-a+540)%360)-180;return a+d*t;};
+measure();
+/* ---------- pace model ---------- */
+const PKEY='run-circuit-pace-v1',STEP=10;
+let PACE={start:438,avg:453,end:463};
+try{const q=JSON.parse(localStorage.getItem(PKEY)||'null');if(q&&q.avg&&q.start&&q.end)PACE=q;}catch(e){}
+const fmt=(sec,forceH)=>{sec=Math.round(sec);const H=Math.floor(sec/3600),M=Math.floor(sec%3600/60),S=sec%60;return (H||forceH?H+':'+String(M).padStart(2,'0'):String(M))+':'+String(S).padStart(2,'0');};
+const parseP=v=>{const m=String(v).trim().match(/^(\d{1,2}):([0-5]\d)$/);return m?(+m[1])*60+(+m[2]):null;};
+let TT=[0],TOTS=0,BUMP=0,PMIN=0,PMAX=0;
+const inPush=m=>PUSH.some(([a,b])=>m>=a*MI&&m<=b*MI);
+const basePace=m=>PACE.start+(PACE.end-PACE.start)*m/TOTM-(inPush(m)?4:0);
+const paceAt=m=>basePace(m)+BUMP*Math.sin(Math.PI*Math.max(0,Math.min(TOTM,m))/TOTM);
+function model(){let sm=0,n=0;for(let m=STEP/2;m<TOTM;m+=STEP){sm+=basePace(m);n++;}BUMP=Math.max(-40,Math.min(40,(PACE.avg-sm/n)/(2/Math.PI)));
+ TT=[0];PMIN=1e9;PMAX=0;const N=Math.ceil(TOTM/STEP);for(let i=1;i<=N;i++){const m0=(i-1)*STEP,m1=Math.min(i*STEP,TOTM),pc=paceAt((m0+m1)/2);PMIN=Math.min(PMIN,pc);PMAX=Math.max(PMAX,pc);TT.push(TT[i-1]+pc*(m1-m0)/MI);}TOTS=TT[N];}
+const timeAt=m=>{m=Math.max(0,Math.min(TOTM,m));const i=Math.min(TT.length-2,Math.floor(m/STEP)),m1=Math.min((i+1)*STEP,TOTM);return TT[i]+(TT[i+1]-TT[i])*((m-i*STEP)/((m1-i*STEP)||1));};
+const distAt=t=>{if(t<=0)return 0;if(t>=TOTS)return TOTM;let lo=0,hi=TT.length-1;while(hi-lo>1){const md=(lo+hi)>>1;TT[md]<=t?lo=md:hi=md;}const a=lo*STEP,b=Math.min(hi*STEP,TOTM);return a+(b-a)*(t-TT[lo])/((TT[hi]-TT[lo])||1);};
+const mph=pc=>3600/pc;
+const PAL=[[168,85,247],[43,217,107],[255,212,0],[255,59,71]];
+const spColor=pc=>{const f=Math.max(0,Math.min(1,(pc-PMIN)/((PMAX-PMIN)||1)))*(PAL.length-1),i=Math.min(PAL.length-2,Math.floor(f)),t=f-i,c=PAL[i].map((v,k)=>Math.round(v+(PAL[i+1][k]-v)*t));return 'rgb('+c.join(',')+')';};
+model();
+/* ---------- page panels ---------- */
+function panels(){model();
+ $('stTot').textContent=(TOTM/MI).toFixed(1)+' mi';$('stKm').textContent=(TOTM/1000).toFixed(1)+' km';$('stTime').textContent=fmt(TOTS,true);
+ const sp=SECT.map((s,i)=>{const d=(cum[SI[i][1]]-cum[SI[i][0]])/MI,t=timeAt(cum[SI[i][1]])-timeAt(cum[SI[i][0]]);return {d,t,p:t/d};}),best=sp.reduce((b,x,i)=>x.p<sp[b].p?i:b,0);
+ $('secs').innerHTML=SECT.map((s,i)=>'<div class="sc" style="border-color:'+s.c+'"><h3>'+s.n+(i===best?' <span class="fast">Fastest</span>':'')+'</h3><div class="d">'+fmt(sp[i].t)+'</div><p class="sp">'+sp[i].d.toFixed(2)+' mi · '+fmt(sp[i].p)+' /mi</p><p>'+s.t+'<br>'+s.d+'</p></div>').join('');
+ const rows=[];for(let k=0;k*MI<TOTM-1;k++){const a=k*MI,b=Math.min((k+1)*MI,TOTM),d=(b-a)/MI,t=timeAt(b)-timeAt(a);rows.push({k,d,t,p:t/d,e:timeAt(b)});}
+ const fm=rows.reduce((b,r,i)=>r.p<rows[b].p?i:b,0),sm=rows.reduce((b,r,i)=>r.p>rows[b].p?i:b,0);
+ $('splits').innerHTML=rows.map((r,i)=>'<tr class="'+(i===fm?'pb':i===sm?'slow':'')+'"><td data-l="Mile">'+(r.d<0.99?'Final '+r.d.toFixed(2):r.k+1)+'</td><td class="n" data-l="Split">'+fmt(r.t)+'</td><td class="n" data-l="Pace">'+fmt(r.p)+' /mi</td><td class="n" data-l="Speed">'+mph(r.p).toFixed(1)+' mph</td><td class="n" data-l="Elapsed">'+fmt(r.e)+'</td></tr>').join('');
+ $('kAvg').textContent=fmt(TOTS/(TOTM/MI))+' /mi';$('kSpd').textContent=(TOTM/MI/(TOTS/3600)).toFixed(1)+' mph';$('kTrap').textContent=mph(paceAt(TRAP*MI)).toFixed(1)+' mph';$('kFast').textContent='Mile '+(rows[fm].k+1)+' · '+fmt(rows[fm].p);
+ $('pS').value=fmt(PACE.start);$('pA').value=fmt(PACE.avg);$('pE').value=fmt(PACE.end);
+ $('bar').innerHTML=SECT.map((s,i)=>'<span style="background:'+s.c+';width:'+((cum[SI[i][1]]-cum[SI[i][0]])/TOTM*100)+'%"></span>').join('');
+ $('turns').innerHTML=TURNS.map((t,i)=>'<tr><td data-l="Turn"><span class="tn" style="background:'+SECT[secOf(cum[TI[i]])].c+'">T'+(i+1)+'</span></td><td data-l="Where"><b>'+t[0]+'</b></td><td data-l="Move">'+t[1]+'</td><td class="n" data-l="Mile">'+(cum[TI[i]]/MI).toFixed(2)+'</td><td class="n" data-l="Clock">'+fmt(timeAt(cum[TI[i]]))+'</td></tr>').join('');}
+['pS','pA','pE'].forEach(id=>$(id).addEventListener('change',()=>{const v={start:parseP($('pS').value),avg:parseP($('pA').value),end:parseP($('pE').value)};const bad=Object.entries(v).filter(([k,x])=>!x||x<180||x>1200);['pS','pA','pE'].forEach(i=>$(i).removeAttribute('aria-invalid'));
+ if(bad.length){bad.forEach(([k])=>$({start:'pS',avg:'pA',end:'pE'}[k]).setAttribute('aria-invalid','true'));$('pmsg').textContent='Use minutes:seconds, like 7:33.';return;}
+ $('pmsg').textContent='';PACE=v;try{localStorage.setItem(PKEY,JSON.stringify(PACE));}catch(e){}panels();hud(0);document.dispatchEvent(new Event('pace'));}));
+panels();
+const hudD=$('hudD'),hudS=$('hudS'),play=$('play');
+function hud(m){hudD.textContent=(m/MI).toFixed(2)+' mi';$('hudT').textContent=fmt(timeAt(m));const pc=paceAt(m);$('hudP').textContent=fmt(pc)+' /mi · '+mph(pc).toFixed(1)+' mph';$('hudP').style.color=spColor(pc);const s=SECT[secOf(m)],k=TI.findIndex(t=>cum[t]>=m-5),done=m>=TOTM-1;hudS.textContent=done?'Chequered flag · New Balance':s.n+' · '+(k>=0?'next: T'+(k+1)+' '+TURNS[k][0]:'run to the line');hudS.style.color=done?'#fff':s.c;}
+
+if(typeof maplibregl==='undefined'){$('err').style.display='grid';}
+else{
+/* ---------- map ---------- */
+const STYLE='https://tiles.openfreemap.org/styles/liberty';
+let dark=true,showB=true,editing=false;
+const map=new maplibregl.Map({container:'map',style:STYLE,center:[-71.105,42.372],zoom:12.6,pitch:55,bearing:-20,maxPitch:78,attributionControl:{compact:true}});
+map.addControl(new maplibregl.NavigationControl({visualizePitch:true}),'top-right');
+map.on('error',e=>console.warn('map error',e&&e.error));
+function darken(){for(const l of map.getStyle().layers){const id=l.id;try{
+ if(l.type==='background')map.setPaintProperty(id,'background-color','#10141b');
+ else if(l.type==='fill'){const c=/water/.test(id)?'#0e3352':/park|grass|wood|forest|green|pitch|cemetery|golf|scrub|meadow/.test(id)?'#14291d':/building/.test(id)?'#1d232d':'#151a22';map.setPaintProperty(id,'fill-color',c);if(!/water|park|grass|wood/.test(id))map.setPaintProperty(id,'fill-outline-color','rgba(0,0,0,0)');}
+ else if(l.type==='line'){const c=/water|river|stream|canal/.test(id)?'#1f5f8f':/rail|transit/.test(id)?'#4b5466':/casing/.test(id)?'#161b23':/boundary|admin/.test(id)?'#3a3f4a':/path|pedestrian|footway|cycle|track/.test(id)?'#56627a':/motorway|trunk/.test(id)?'#46506a':'#353e50';map.setPaintProperty(id,'line-color',c);}
+ else if(l.type==='fill-extrusion'){map.setPaintProperty(id,'fill-extrusion-color',['interpolate',['linear'],['coalesce',['get','render_height'],10],0,'#262c37',30,'#323a48',80,'#444e61',200,'#5d6880']);map.setPaintProperty(id,'fill-extrusion-opacity',0.94);}
+ else if(l.type==='symbol'){map.setPaintProperty(id,'text-color','#b4bdcc');map.setPaintProperty(id,'text-halo-color','#0b0d12');map.setPaintProperty(id,'text-halo-width',1.2);}
+}catch(e){}}}
+const fc=f=>({type:'FeatureCollection',features:f});
+const ls=(c,p)=>({type:'Feature',properties:p||{},geometry:{type:'LineString',coordinates:c}});
+const pt=(c,p)=>({type:'Feature',properties:p||{},geometry:{type:'Point',coordinates:c}});
+const courseData=()=>fc(SECT.map((s,i)=>ls(slice(cum[SI[i][0]],cum[SI[i][1]]),{color:s.c})));
+const speedData=()=>fc([ls(ROUTE.map(q=>[q[1],q[0]]))]);
+const speedGrad=()=>{const e=['interpolate',['linear'],['line-progress']];for(let f=0;f<=1.0001;f+=0.01){e.push(+f.toFixed(2),spColor(paceAt(f*TOTM)));}return e;};
+let colorMode='sector';
+const setColorMode=()=>{const sv=colorMode==='speed';['course-glow','course','course-core'].forEach(id=>map.getLayer(id)&&map.setLayoutProperty(id,'visibility',sv?'none':'visible'));['speed-glow','speed'].forEach(id=>map.getLayer(id)&&map.setLayoutProperty(id,'visibility',sv?'visible':'none'));};
+const pushData=()=>fc(PUSH.map(([a,b])=>ls(slice(a*MI,Math.min(b*MI,TOTM)))));
+function addCourse(){
+ if(dark)darken();
+ for(const l of map.getStyle().layers)if(l.type==='fill-extrusion')map.setLayoutProperty(l.id,'visibility',showB?'visible':'none');
+ map.addSource('course',{type:'geojson',data:courseData()});
+ map.addSource('push',{type:'geojson',data:pushData()});
+ map.addSource('speed',{type:'geojson',lineMetrics:true,data:speedData()});
+ map.addSource('runner',{type:'geojson',data:fc([])});
+ map.addSource('trail',{type:'geojson',data:fc([])});
+ map.addSource('pois',{type:'geojson',data:fc(POIS.map(p=>pt([p[1],p[0]],{name:p[2]})))});
+ const J={'line-join':'round','line-cap':'round'};
+ map.addLayer({id:'course-glow',type:'line',source:'course',layout:J,paint:{'line-color':['get','color'],'line-width':['interpolate',['linear'],['zoom'],11,8,16,22],'line-blur':8,'line-opacity':0.55}});
+ map.addLayer({id:'course',type:'line',source:'course',layout:J,paint:{'line-color':['get','color'],'line-width':['interpolate',['linear'],['zoom'],11,3.5,16,7]}});
+ map.addLayer({id:'course-core',type:'line',source:'course',layout:J,paint:{'line-color':'#ffffff','line-opacity':0.8,'line-width':['interpolate',['linear'],['zoom'],11,1,16,2]}});
+ map.addLayer({id:'speed-glow',type:'line',source:'speed',layout:{...J,visibility:'none'},paint:{'line-gradient':speedGrad(),'line-width':['interpolate',['linear'],['zoom'],11,8,16,22],'line-blur':8,'line-opacity':0.55}});
+ map.addLayer({id:'speed',type:'line',source:'speed',layout:{...J,visibility:'none'},paint:{'line-gradient':speedGrad(),'line-width':['interpolate',['linear'],['zoom'],11,4,16,8]}});
+ setColorMode();
+ map.addLayer({id:'push',type:'line',source:'push',paint:{'line-color':'#2bd96b','line-width':3,'line-dasharray':[2,1.5],'line-offset':['interpolate',['linear'],['zoom'],11,5,16,12]}});
+ map.addLayer({id:'trail',type:'line',source:'trail',layout:J,paint:{'line-color':'#ffffff','line-width':5,'line-blur':2}});
+ map.addLayer({id:'runner-glow',type:'circle',source:'runner',paint:{'circle-radius':16,'circle-color':'#ffffff','circle-opacity':0.25,'circle-blur':1}});
+ map.addLayer({id:'runner',type:'circle',source:'runner',paint:{'circle-radius':7,'circle-color':'#ffffff','circle-stroke-color':'#e10600','circle-stroke-width':2}});
+ map.addLayer({id:'pois',type:'circle',source:'pois',minzoom:13,paint:{'circle-radius':4,'circle-color':'#ff8a3d','circle-stroke-color':'#0b0d12','circle-stroke-width':1.5}});
+ map.addLayer({id:'pois-label',type:'symbol',source:'pois',minzoom:13.5,layout:{'text-field':['get','name'],'text-font':['Noto Sans Bold'],'text-size':13,'text-offset':[0,-1.2],'text-anchor':'bottom'},paint:{'text-color':'#ffc89e','text-halo-color':'#0b0d12','text-halo-width':1.5}});
+}
+map.on('style.load',addCourse);
+
+/* ---------- HTML markers (rebuilt when the route changes) ---------- */
+const el=(cls,html,col)=>{const d=document.createElement('div');d.className=cls;d.innerHTML=html;if(col)d.style.borderColor=col;return d;};
+const ll=i=>[ROUTE[i][1],ROUTE[i][0]];
+let deco=[];
+function decorate(){deco.forEach(m=>m.remove());deco=[];const add=(e,o,p)=>deco.push(new maplibregl.Marker({element:e,...o}).setLngLat(p).addTo(map));
+ add(el('mk','Start <span class="nm">· Davis Square</span>','#fff'),{anchor:'left',offset:[10,-14]},ll(0));
+ add(el('flag',''),{},ll(ROUTE.length-1));
+ add(el('mk','Finish <span class="nm">· New Balance</span>','#e10600'),{anchor:'left',offset:[12,14]},ll(ROUTE.length-1));
+ TURNS.forEach((t,k)=>add(el('mk','T'+(k+1)+' <span class="nm">'+t[0]+'</span>',SECT[secOf(cum[TI[k]])].c),{anchor:'left',offset:[10,12]},ll(TI[k])));
+ for(let m=1;m<TOTM/MI;m++)add(el('mile',String(m)),{anchor:'bottom',offset:[0,-4]},at(m*MI));
+ add(el('mk','Speed trap <span class="nm">· '+mph(paceAt(TRAP*MI)).toFixed(1)+' mph</span>','#c04dff'),{anchor:'left',offset:[10,-12]},at(TRAP*MI));}
+decorate();
+document.addEventListener('pace',()=>{decorate();recolor();});
+const stage=document.querySelector('.stage');
+const zoomCls=()=>stage.classList.toggle('far',map.getZoom()<13.2);map.on('zoom',zoomCls);zoomCls();
+function refresh(full){measure();model();const c=map.getSource('course');if(c){c.setData(courseData());map.getSource('push').setData(pushData());map.getSource('speed').setData(speedData());}if(full){decorate();panels();hud(0);recolor();}}
+function recolor(){if(!map.getLayer('speed'))return;const g=speedGrad();map.setPaintProperty('speed','line-gradient',g);map.setPaintProperty('speed-glow','line-gradient',g);}
+
+/* ---------- camera views ---------- */
+const VIEWS={path:{center:[-71.099,42.3855],zoom:14.1,pitch:60,bearing:-40},kendall:{center:[-71.0858,42.3650],zoom:15.7,pitch:64,bearing:20},river:{center:[-71.104,42.3558],zoom:14.4,pitch:62,bearing:-8},allston:{center:[-71.1315,42.3615],zoom:15.2,pitch:62,bearing:-35}};
+let run=-1,last=0,curView='course';
+function go(v){stopRun();curView=v;document.querySelectorAll('[data-v]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===v));
+ if(v==='course'){const b=ROUTE.reduce((b,p)=>b.extend([p[1],p[0]]),new maplibregl.LngLatBounds(ll(0),ll(0)));const c=map.cameraForBounds(b,{padding:{top:110,bottom:140,left:50,right:60},bearing:-20});map.flyTo({center:c.center,zoom:c.zoom-0.2,bearing:-20,pitch:52,duration:1600});}
+ else map.flyTo({...VIEWS[v],duration:1800,essential:true});}
+document.querySelectorAll('[data-v]').forEach(b=>b.addEventListener('click',()=>go(b.dataset.v)));
+map.once('load',()=>go('course'));
+
+/* ---------- lap with follow cam ---------- */
+function stopRun(){if(run<0)return;run=-1;play.textContent='Run the lap';map.getSource('runner')&&map.getSource('runner').setData(fc([]));map.getSource('trail')&&map.getSource('trail').setData(fc([]));}
+let camB=0,clock=0;
+function tick(ts){if(run>=0){const dt=Math.min(60,ts-(last||ts));last=ts;clock+=dt*TOTS/LAPMS;run=distAt(clock);
+  if(run>=TOTM){run=TOTM;hud(run);run=-1;play.textContent='Run it again';go(curView);return;}
+  hud(run);const p=at(run),ah=at(Math.min(TOTM,run+220));camB=angLerp(camB,brg(p,ah),0.05);
+  map.getSource('runner').setData(fc([pt(p)]));map.getSource('trail').setData(fc([ls(slice(Math.max(0,run-600),run))]));
+  map.jumpTo({center:[(p[0]*2+ah[0])/3,(p[1]*2+ah[1])/3],bearing:camB,zoom:16.2,pitch:68});
+  requestAnimationFrame(tick);}}
+play.addEventListener('click',()=>{if(editing)toggleEdit();if(run>=0){stopRun();go(curView);return;}run=0;clock=0;last=0;camB=brg(at(0),at(220));play.textContent='Stop';map.stop();requestAnimationFrame(tick);});
+
+/* ---------- toggles ---------- */
+$('bld').addEventListener('click',()=>{showB=!showB;$('bld').setAttribute('aria-pressed',showB);for(const l of map.getStyle().layers)if(l.type==='fill-extrusion')map.setLayoutProperty(l.id,'visibility',showB?'visible':'none');});
+$('colr').addEventListener('click',()=>{colorMode=colorMode==='speed'?'sector':'speed';$('colr').textContent=colorMode==='speed'?'Color: speed':'Color: sectors';$('colr').setAttribute('aria-pressed',colorMode==='speed');$('slegend').hidden=colorMode!=='speed';setColorMode();});
+$('theme').addEventListener('click',()=>{dark=!dark;$('theme').setAttribute('aria-pressed',dark);$('theme').textContent=dark?'Dark map':'Light map';map.setStyle(STYLE,{diff:false});});
+
+/* ---------- route editor ---------- */
+let handles=[];const ebar=$('ebar'),emsg=$('emsg');
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify({route:ROUTE,sect:SI,turns:TI}));}catch(e){}};
+const isAnchor=i=>TI.includes(i)||SI.some(s=>s.includes(i));
+function buildHandles(){handles.forEach(h=>h.remove());handles=[];
+ ROUTE.forEach((p,i)=>{const d=el('vh'+(isAnchor(i)?' anchor':''),'');d.title=isAnchor(i)?'Turn / sector point: drag to move':'Drag to move · right-click to delete';
+  const h=new maplibregl.Marker({element:d,draggable:true}).setLngLat(ll(i)).addTo(map);
+  h.on('drag',()=>{const q=h.getLngLat();ROUTE[i]=[+q.lat.toFixed(6),+q.lng.toFixed(6)];refresh(false);});
+  h.on('dragend',()=>{lastDrag=Date.now();refresh(true);save();});
+  d.addEventListener('contextmenu',e=>{e.preventDefault();e.stopPropagation();delPoint(i);});
+  handles.push(h);});}
+function shift(k,by){TI=TI.map(t=>t>=k?t+by:t);SI=SI.map(s=>s.map(x=>x>=k&&x>0?x+by:x));}
+function delPoint(i){if(isAnchor(i)||i===0||i===ROUTE.length-1){emsg.textContent='That point marks a turn or sector line, so it can be moved but not deleted.';return;}ROUTE.splice(i,1);shift(i+1,-1);refresh(true);buildHandles();save();}
+let lastDrag=0;
+map.on('click',e=>{if(!editing||Date.now()-lastDrag<400||(e.originalEvent&&e.originalEvent.target.closest&&e.originalEvent.target.closest('.vh')))return;const P=map.project(e.lngLat);let best=1e9,k=1;
+ for(let i=1;i<ROUTE.length;i++){const a=map.project(ll(i-1)),b=map.project(ll(i)),dx=b.x-a.x,dy=b.y-a.y,l2=dx*dx+dy*dy||1;let t=((P.x-a.x)*dx+(P.y-a.y)*dy)/l2;t=Math.max(0,Math.min(1,t));const d=Math.hypot(P.x-a.x-t*dx,P.y-a.y-t*dy);if(d<best){best=d;k=i;}}
+ if(best>40){emsg.textContent='Click closer to the line to add a point there.';return;}
+ ROUTE.splice(k,0,[+e.lngLat.lat.toFixed(6),+e.lngLat.lng.toFixed(6)]);shift(k,1);refresh(true);buildHandles();save();emsg.textContent='Point added. Drag it onto the path.';});
+function toggleEdit(){editing=!editing;$('edit').setAttribute('aria-pressed',editing);ebar.hidden=!editing;stage.classList.toggle('editing',editing);
+ if(editing){stopRun();buildHandles();emsg.textContent='Drag the white dots onto the path you run. Click on the line to add a dot; right-click a dot to delete it. Zoom in close for accuracy.';}
+ else{handles.forEach(h=>h.remove());handles=[];}}
+$('edit').addEventListener('click',toggleEdit);
+$('ecopy').addEventListener('click',()=>{const txt=JSON.stringify({route:ROUTE,sect:SI,turns:TI});$('eout').value=txt;$('eout').hidden=false;$('eout').select();
+ (navigator.clipboard?navigator.clipboard.writeText(txt):Promise.reject()).then(()=>emsg.textContent='Copied. Paste it into the chat and I\'ll build it in.',()=>emsg.textContent='Select the text below and copy it (Cmd+C).');});
+$('ereset').addEventListener('click',()=>{loadRoute(DEFAULT);try{localStorage.removeItem(KEY);}catch(e){}refresh(true);if(editing)buildHandles();emsg.textContent='Route reset to the original trace.';});
+$('edone').addEventListener('click',toggleEdit);
+}
+}
+
+</script></body></html>
